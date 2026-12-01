@@ -276,7 +276,6 @@ function habitCard(h){
   let streak = 0; const d = new Date(selDay+'T12:00:00');
   if (!has) d.setDate(d.getDate()-1);
   while (days.has(d.toLocaleDateString('en-CA'))) { streak++; d.setDate(d.getDate()-1); }
-  if (has) streak++;
   const tod = (TODS[h.tod]||TODS.any)[0];
   return `<div class="card habit" style="padding:10px 12px;margin-bottom:8px">
     <button class="ck ${has?'on':''}" style="width:34px;height:34px;font-size:18px" onclick="toggleHabit('${h.id}',${!has})">✓</button>
