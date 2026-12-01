@@ -44,6 +44,11 @@ input:focus,select:focus{border-color:var(--acc)}
 .ok{color:var(--acc);font-size:14px;margin-top:10px}
 .date{font-size:12px;color:var(--mut)}
 .late{color:var(--red)}
+.strip{display:flex;gap:6px;justify-content:space-between}
+.dchip{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--mut);padding:7px 0;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:inherit;cursor:pointer;font-size:11px}
+.dchip b{font-size:16px;color:var(--txt)}
+.dchip.on{background:var(--acc);border-color:var(--acc);color:#052e12}
+.dchip.on b{color:#052e12}
 </style>
 </head>
 <body>
@@ -220,42 +225,75 @@ async function toggleStep(id, done){ await run(sb.from('task_steps').update({don
 async function delStep(id){ await run(sb.from('task_steps').delete().eq('id',id)); render(); }
 
 /* ---------- HABITS ---------- */
+const SECTIONS = [['worship','العبادة','🕌'],['health','الصحة','💊'],['family','العيلة','👨‍👩‍👧'],['other','أخرى','📌']];
+const TODS = {morning:['صباحاً',1],day:['ظهر وعصر',2],evening:['مساءً',3],night:['قبل النوم',4],any:['',5]};
+let selDay = today();
+function dayStrip(){
+  let h = '<div class="strip">';
+  for (let i=6;i>=0;i--){
+    const ds = addDays(-i); const d = new Date(ds+'T12:00:00');
+    h += `<button class="dchip ${ds===selDay?'on':''}" onclick="pickDay('${ds}')"><span>${d.toLocaleDateString('ar-EG',{weekday:'short'})}</span><b>${d.toLocaleDateString('ar-EG',{day:'numeric'})}</b></button>`;
+  }
+  return h + '</div>';
+}
+function pickDay(d){ selDay = d; renderHabits(); }
 async function renderHabits(){
-  const { data: habits } = await sb.from('habits').select('*, habit_logs(*)').order('created_at');
+  const { data: habits, error } = await sb.from('habits').select('*, habit_logs(*)').order('created_at');
+  if (error) { root.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  const list = habits||[];
+  const isDone = h => (h.habit_logs||[]).some(l=>l.day===selDay);
+  const total = list.length, dn = list.filter(isDone).length;
+  const pct = total ? Math.round(dn/total*100) : 0;
+  const secHtml = SECTIONS.map(([k,name,ic])=>{
+    const hs = list.filter(h=>(h.section||'other')===k).sort((a,b)=>((TODS[a.tod]||TODS.any)[1]-(TODS[b.tod]||TODS.any)[1]));
+    if (!hs.length) return '';
+    const c = hs.filter(isDone).length;
+    return `<div class="sec"><div class="row" style="justify-content:space-between;margin:16px 4px 8px"><b>${ic} ${name}</b><span class="chip" style="${c===hs.length?'color:var(--acc);border-color:var(--acc)':''}">${c}/${hs.length}</span></div>${hs.map(habitCard).join('')}</div>`;
+  }).join('');
   root.innerHTML = `
-    <div class="row" style="justify-content:space-between;margin-bottom:12px">
-      <div><h1>العادات اليومية</h1><p class="sub">علّم على اللي عملته النهاردة</p></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div><h1>العادات</h1><p class="sub">${selDay===today()?'النهاردة':esc(new Date(selDay+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}))}</p></div>
       <button class="btn ghost" onclick="signOut()">خروج</button>
     </div>
-    <div class="card row">
-      <input id="hTitle" placeholder="عادة جديدة… مثال: الذكر، الورد، الإيفانوتريم">
-      <button class="btn" onclick="addHabit()">أضف</button>
+    ${dayStrip()}
+    <div class="card" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between"><span class="sub">إنجاز اليوم</span><b style="font-size:20px">${dn}/${total}</b></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
     </div>
-    ${(habits||[]).map(habitCard).join('') || '<p class="sub" style="text-align:center;padding:20px">لسه مفيش عادات، أضف أول واحدة فوق.</p>'}`;
+    ${secHtml || '<p class="sub" style="text-align:center;padding:20px">لسه مفيش عادات، أضف أول واحدة تحت.</p>'}
+    <div class="card" style="margin-top:16px">
+      <input id="hTitle" placeholder="عادة جديدة…" onkeydown="if(event.key==='Enter')addHabit()">
+      <div class="row" style="margin-top:8px">
+        <select id="hSec" style="flex:1">${SECTIONS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select>
+        <select id="hTod" style="flex:1">${Object.entries(TODS).map(([k,v])=>`<option value="${k}">${v[0]||'أي وقت'}</option>`).join('')}</select>
+      </div>
+      <button class="btn" style="width:100%;margin-top:10px" onclick="addHabit()">أضف عادة</button>
+    </div>`;
 }
 function habitCard(h){
   const days = new Set((h.habit_logs||[]).map(l=>l.day));
-  const has = days.has(today());
-  let streak = 0; const d = new Date();
+  const has = days.has(selDay);
+  let streak = 0; const d = new Date(selDay+'T12:00:00');
   if (!has) d.setDate(d.getDate()-1);
   while (days.has(d.toLocaleDateString('en-CA'))) { streak++; d.setDate(d.getDate()-1); }
   if (has) streak++;
-  return `<div class="card habit">
+  const tod = (TODS[h.tod]||TODS.any)[0];
+  return `<div class="card habit" style="padding:10px 12px;margin-bottom:8px">
     <button class="ck ${has?'on':''}" style="width:34px;height:34px;font-size:18px" onclick="toggleHabit('${h.id}',${!has})">✓</button>
-    <div style="flex:1"><b>${esc(h.title)}</b>${streak?`<div class="streak">🔥 ${streak} ${streak===1?'يوم':'أيام'} ورا بعض</div>`:''}</div>
+    <div style="flex:1"><b>${esc(h.title)}</b><div class="row" style="gap:8px;margin-top:2px">${tod?`<span class="chip">${tod}</span>`:''}${streak?`<span class="streak">🔥 ${streak}</span>`:''}</div></div>
     <button class="btn danger" onclick="delHabit('${h.id}')">حذف</button>
   </div>`;
 }
 async function addHabit(){
   const t = document.getElementById('hTitle').value.trim(); if(!t) return;
-  await sb.from('habits').insert({ title: t }); render();
+  await run(sb.from('habits').insert({ title: t, section: document.getElementById('hSec').value, tod: document.getElementById('hTod').value })); render();
 }
 async function toggleHabit(id, on){
-  if (on) await sb.from('habit_logs').insert({ habit_id: id, day: today() });
-  else await sb.from('habit_logs').delete().eq('habit_id',id).eq('day',today());
+  if (on) await run(sb.from('habit_logs').insert({ habit_id: id, day: selDay }));
+  else await run(sb.from('habit_logs').delete().eq('habit_id',id).eq('day',selDay));
   render();
 }
-async function delHabit(id){ if(!confirm('تحذف العادة وسجلها؟')) return; await sb.from('habits').delete().eq('id',id); render(); }
+async function delHabit(id){ if(!confirm('تحذف العادة وسجلها؟')) return; await run(sb.from('habits').delete().eq('id',id)); render(); }
 
 init();
 </script>
