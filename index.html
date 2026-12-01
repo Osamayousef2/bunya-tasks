@@ -49,20 +49,24 @@ input:focus,select:focus{border-color:var(--acc)}
 <body>
 <div class="wrap" id="root"></div>
 <div class="tabs" id="tabs" style="display:none">
-  <button id="tabTasks" class="on" onclick="showTab('tasks')">المهام</button>
+  <button id="tabToday" class="on" onclick="showTab('today')">اليوم</button>
+  <button id="tabTasks" onclick="showTab('tasks')">كل المهام</button>
   <button id="tabHabits" onclick="showTab('habits')">العادات اليومية</button>
 </div>
 <script>
 const SUPA_URL = 'https://efnasebclbiyaptzrvwr.supabase.co';
 const SUPA_KEY = 'sb_publishable_bvN9oJfkrsYy58PdhlfoBQ_lqDKMy4j';
-const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+const sb = (typeof supabase!=='undefined') ? supabase.createClient(SUPA_URL, SUPA_KEY) : null;
 const root = document.getElementById('root');
 const AREAS = ['عمل','بيت','صحبة','أخرى'];
-let tab = 'tasks';
+let tab = 'today';
 const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('en-CA');
+const addDays = n => { const d = new Date(); d.setDate(d.getDate()+n); return d.toLocaleDateString('en-CA'); };
+async function run(p){ try{ const r = await p; if (r && r.error) throw r.error; return r; }catch(e){ alert('حصلت مشكلة: '+(e.message||e)); return null; } }
 
 async function init(){
+  if (typeof supabase==='undefined'){ root.innerHTML='<p class="err" style="padding:30px">مفيش اتصال بالخدمة، افتح الصفحة تاني لما النت يرجع.</p>'; return; }
   const { data:{ session } } = await sb.auth.getSession();
   if (session) render(); else renderLogin();
   sb.auth.onAuthStateChange((_e, s)=>{ if (s) render(); else renderLogin(); });
@@ -98,12 +102,49 @@ async function quickLogin(){
 }
 async function signOut(){ await sb.auth.signOut(); }
 
-function showTab(t){ tab=t; document.getElementById('tabTasks').className = t==='tasks'?'on':''; document.getElementById('tabHabits').className = t==='habits'?'on':''; render(); }
+function showTab(t){ tab=t; document.getElementById('tabToday').className = t==='today'?'on':''; document.getElementById('tabTasks').className = t==='tasks'?'on':''; document.getElementById('tabHabits').className = t==='habits'?'on':''; render(); }
 
 async function render(){
   document.getElementById('tabs').style.display='flex';
+  if (tab==='today') return renderToday();
   if (tab==='tasks') return renderTasks();
   return renderHabits();
+}
+
+/* ---------- TODAY ---------- */
+async function renderToday(){
+  const { data: tasks, error } = await sb.from('tasks').select('*, task_steps(*)').order('due_date',{ascending:true,nullsFirst:false});
+  if (error) { root.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  (tasks||[]).forEach(t => (t.task_steps||[]).sort((a,b)=>a.position-b.position));
+  const open = (tasks||[]).filter(t=>!t.done);
+  const td = today(), wk = addDays(7);
+  const late = open.filter(t=>t.due_date && t.due_date < td);
+  const now = open.filter(t=>t.due_date === td);
+  const week = open.filter(t=>t.due_date && t.due_date > td && t.due_date <= wk);
+  const none = open.filter(t=>!t.due_date);
+  const doneToday = (tasks||[]).filter(t=>t.done && t.updated_at && new Date(t.updated_at).toLocaleDateString('en-CA')===td).length;
+  const sec = (title, arr, cls) => arr.length ? `<p class="sub ${cls||''}" style="margin:14px 0 6px;font-weight:700">${title} (${arr.length})</p>${arr.map(taskCard).join('')}` : '';
+  const dayName = new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'});
+  root.innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div><h1>اليوم</h1><p class="sub">${esc(dayName)}</p></div>
+      <button class="btn ghost" onclick="signOut()">خروج</button>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:28px;font-weight:800;color:var(--acc)">${now.length}</div><div class="sub">النهاردة</div></div>
+      <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:28px;font-weight:800;color:${late.length?'var(--red)':'var(--txt)'}">${late.length}</div><div class="sub">متأخرة</div></div>
+      <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:28px;font-weight:800">${week.length}</div><div class="sub">الأسبوع الجاي</div></div>
+    </div>
+    ${doneToday?`<p class="sub" style="margin-bottom:8px">خلصت النهاردة: ${doneToday} ✅</p>`:''}
+    <div class="card">
+      <div class="row"><input id="tTitle" placeholder="مهمة جديدة لليوم…" onkeydown="if(event.key==='Enter')addTask(true)">
+      <button class="btn" onclick="addTask(true)">أضف</button></div>
+    </div>
+    ${sec('متأخرة',late,'late')}
+    ${sec('النهاردة',now)}
+    ${sec('خلال 7 أيام',week)}
+    ${sec('من غير تاريخ',none)}
+    ${(!open.length)?'<p class="sub" style="text-align:center;padding:20px">مفيش مهام مفتوحة 🎉</p>':''}`;
 }
 
 /* ---------- TASKS ---------- */
@@ -118,7 +159,7 @@ async function renderTasks(){
       <button class="btn ghost" onclick="signOut()">خروج</button>
     </div>
     <div class="card">
-      <input id="tTitle" placeholder="مهمة جديدة… مثال: مشوار الشوي مع الشباب">
+      <input id="tTitle" placeholder="مهمة جديدة… مثال: مشوار الشوي مع الشباب" onkeydown="if(event.key==='Enter')addTask()">
       <div class="row" style="margin-top:8px">
         <select id="tArea" style="flex:1">${AREAS.map(a=>`<option>${a}</option>`).join('')}</select>
         <input type="date" id="tDue" style="flex:1">
@@ -161,22 +202,22 @@ function taskCard(t){
     </div>
   </div>`;
 }
-async function addTask(){
+async function addTask(quick){
   const title = document.getElementById('tTitle').value.trim(); if(!title) return;
-  const area = document.getElementById('tArea').value;
-  const due = document.getElementById('tDue').value || null;
-  await sb.from('tasks').insert({ title, area, due_date: due });
+  const area = quick ? 'أخرى' : document.getElementById('tArea').value;
+  const due = quick ? today() : (document.getElementById('tDue').value || null);
+  await run(sb.from('tasks').insert({ title, area, due_date: due }));
   render();
 }
-async function toggleTask(id, done){ await sb.from('tasks').update({done}).eq('id',id); render(); }
-async function delTask(id){ if(!confirm('تحذف المهمة وخطواتها؟')) return; await sb.from('tasks').delete().eq('id',id); render(); }
+async function toggleTask(id, done){ await run(sb.from('tasks').update({done}).eq('id',id)); render(); }
+async function delTask(id){ if(!confirm('تحذف المهمة وخطواتها؟')) return; await run(sb.from('tasks').delete().eq('id',id)); render(); }
 async function addStep(taskId, pos){
   const el = document.getElementById('ns-'+taskId); const title = el.value.trim(); if(!title) return;
-  await sb.from('task_steps').insert({ task_id: taskId, title, position: pos });
+  await run(sb.from('task_steps').insert({ task_id: taskId, title, position: pos }));
   render();
 }
-async function toggleStep(id, done){ await sb.from('task_steps').update({done}).eq('id',id); render(); }
-async function delStep(id){ await sb.from('task_steps').delete().eq('id',id); render(); }
+async function toggleStep(id, done){ await run(sb.from('task_steps').update({done}).eq('id',id)); render(); }
+async function delStep(id){ await run(sb.from('task_steps').delete().eq('id',id)); render(); }
 
 /* ---------- HABITS ---------- */
 async function renderHabits(){
