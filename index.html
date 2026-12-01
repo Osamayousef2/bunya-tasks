@@ -79,6 +79,9 @@ function renderLogin(msg){
       <input type="email" id="email" dir="ltr" placeholder="name@email.com">
       <button class="btn" style="width:100%;margin-top:10px" onclick="sendLink()">ابعت لينك الدخول</button>
       <div id="msg">${msg||''}</div>
+      <p style="text-align:center;color:var(--mut);font-size:13px;margin:12px 0 6px">أو</p>
+      <button class="btn ghost" style="width:100%" onclick="quickLogin()">دخول سريع من غير إيميل</button>
+      <p style="color:var(--mut);font-size:11px;margin-top:6px;text-align:center">الدخول السريع بينحفظ على هذا الجهاز بس</p>
     </div></div>`;
 }
 async function sendLink(){
@@ -88,6 +91,10 @@ async function sendLink(){
   document.getElementById('msg').innerHTML = error
     ? `<p class="err">${esc(error.message)}</p>`
     : `<p class="ok">اتبعت اللينك ✅ افتح بريدك واضغط عليه وهتدخل على طول.</p>`;
+}
+async function quickLogin(){
+  const { error } = await sb.auth.signInAnonymously();
+  if (error) document.getElementById('msg').innerHTML = `<p class="err">${esc(error.message)}</p>`;
 }
 async function signOut(){ await sb.auth.signOut(); }
 
