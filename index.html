@@ -75,22 +75,22 @@ function renderLogin(msg){
     <h1>مهامي</h1>
     <p class="sub" style="margin-bottom:18px">مهامك وعاداتك اليومية في مكان واحد</p>
     <div class="card">
-      <p style="margin-bottom:10px;font-size:14px">اكتب بريدك الإلكتروني وهيوصلك لينك دخول، من غير باسورد:</p>
-      <input type="email" id="email" dir="ltr" placeholder="name@email.com">
-      <button class="btn" style="width:100%;margin-top:10px" onclick="sendLink()">ابعت لينك الدخول</button>
+      <p style="margin-bottom:10px;font-size:14px">سجل دخولك بالإيميل والباسورد:</p>
+      <input type="email" id="email" dir="ltr" placeholder="الإيميل" autocomplete="username">
+      <input type="password" id="pass" dir="ltr" placeholder="الباسورد" autocomplete="current-password" style="margin-top:8px">
+      <button class="btn" style="width:100%;margin-top:10px" onclick="passLogin()">دخول</button>
       <div id="msg">${msg||''}</div>
       <p style="text-align:center;color:var(--mut);font-size:13px;margin:12px 0 6px">أو</p>
       <button class="btn ghost" style="width:100%" onclick="quickLogin()">دخول سريع من غير إيميل</button>
       <p style="color:var(--mut);font-size:11px;margin-top:6px;text-align:center">الدخول السريع بينحفظ على هذا الجهاز بس</p>
     </div></div>`;
 }
-async function sendLink(){
+async function passLogin(){
   const email = document.getElementById('email').value.trim();
-  if (!email) return;
-  const { error } = await sb.auth.signInWithOtp({ email, options:{ emailRedirectTo: location.href } });
-  document.getElementById('msg').innerHTML = error
-    ? `<p class="err">${esc(error.message)}</p>`
-    : `<p class="ok">اتبعت اللينك ✅ افتح بريدك واضغط عليه وهتدخل على طول.</p>`;
+  const password = document.getElementById('pass').value;
+  if (!email || !password) return;
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) document.getElementById('msg').innerHTML = `<p class="err">الإيميل أو الباسورد غلط، جرب تاني.</p>`;
 }
 async function quickLogin(){
   const { error } = await sb.auth.signInAnonymously();
