@@ -89,9 +89,6 @@ function renderLogin(msg){
       <input type="password" id="pass" dir="ltr" placeholder="الباسورد" autocomplete="current-password" style="margin-top:8px">
       <button class="btn" style="width:100%;margin-top:10px" onclick="passLogin()">دخول</button>
       <div id="msg">${msg||''}</div>
-      <p style="text-align:center;color:var(--mut);font-size:13px;margin:12px 0 6px">أو</p>
-      <button class="btn ghost" style="width:100%" onclick="quickLogin()">دخول سريع من غير إيميل</button>
-      <p style="color:var(--mut);font-size:11px;margin-top:6px;text-align:center">الدخول السريع بينحفظ على هذا الجهاز بس</p>
     </div></div>`;
 }
 async function passLogin(){
